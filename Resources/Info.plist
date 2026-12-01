@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Bowwow THSR TouchBar</string>
+    <key>CFBundleDisplayName</key><string>Bowwow THSR TouchBar</string>
+    <key>CFBundleIdentifier</key><string>com.bowwow.thsr.touchbar</string>
+    <key>CFBundleExecutable</key><string>BowwowTHSRTouchBar</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh-Hant</string>
+    <key>LSMinimumSystemVersion</key><string>10.15</string>
+    <key>LSMinimumSystemVersionByArchitecture</key>
+    <dict>
+        <key>x86_64</key><string>10.15</string>
+        <key>arm64</key><string>11.0</string>
+    </dict>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>

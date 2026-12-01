@@ -1,0 +1,12 @@
+[
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0825","Direction":0,"DepartureTime":"18:43","EndingStationName":{"Zh_tw":"左營"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0912","Direction":1,"DepartureTime":"18:18","EndingStationName":{"Zh_tw":"南港"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0834","Direction":0,"DepartureTime":"17:38","EndingStationName":{"Zh_tw":"左營"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0502","Direction":1,"DepartureTime":"18:01","ArrivalTime":"17:59","StartingStationID":"1040","EndingStationID":"0990","EndingStationName":{"Zh_tw":"南港","En":"Nangang"},"Unknown":{"value":true}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0803","Direction":0,"DepartureTime":"18:03","ArrivalTime":"18:01","EndingStationName":{"Zh_tw":"左營"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0639","Direction":1,"DepartureTime":"18:11","EndingStationName":{"Zh_tw":"南港"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0501","Direction":1,"DepartureTime":"18:01"},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0636","Direction":0,"DepartureTime":"18:11","EndingStationName":{"Zh_tw":"台中"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0529","Direction":1,"DepartureTime":"18:36","EndingStationName":{"Zh_tw":"台北"}},
+  {"TrainDate":"2026-12-01","StationID":"1020","TrainNo":"0158","Direction":1,"DepartureTime":"19:52","EndingStationName":{"Zh_tw":"南港"}}
+]
