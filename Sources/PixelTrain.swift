@@ -15,7 +15,7 @@ enum PixelTrain {
     ]
 
     static func draw(in rectangle: CGRect, frame: Int = 0, monochrome: Bool = false,
-                     facingLeft: Bool = false, showTrail: Bool = true) {
+                     facingLeft: Bool = false, showTrail: Bool = true, doorOpen: Bool = false) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let pixel = floor(min(rectangle.width / 18, rectangle.height / 9) * 2) / 2
         guard pixel > 0 else { return }
@@ -38,6 +38,10 @@ enum PixelTrain {
                 context.fill(CGRect(x: start.x + CGFloat(column) * pixel, y: start.y + CGFloat(8 - row) * pixel,
                     width: pixel, height: pixel))
             }
+        }
+        if doorOpen && !monochrome {
+            context.setFillColor(red: 0.11, green: 0.16, blue: 0.20, alpha: 1)
+            context.fill(CGRect(x: start.x + 7 * pixel, y: start.y + 2 * pixel, width: 2 * pixel, height: 4 * pixel))
         }
         if !monochrome && showTrail {
             context.setFillColor(orange.withAlphaComponent(0.6).cgColor)

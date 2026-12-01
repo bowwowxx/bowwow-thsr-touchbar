@@ -295,7 +295,10 @@ enum TimetableTests {
             ("T25 selected station and full routes refresh independently", dailyDownloads),
             ("T26 route order, express stops, dwell, interpolation and midnight", routePositions),
             ("T27 route and station imports are validated and isolated", routesImport),
-            ("T28 automatic sync reuses healthy routes and repairs damaged caches", automaticRouteRepair)
+            ("T28 automatic sync reuses healthy routes and repairs damaged caches", automaticRouteRepair),
+            ("T29 railway speed, continuous travel and frame independence", railwaySpeed),
+            ("T30 railway stop request and boarding dwell", railwayStop),
+            ("T31 railway tunnel reversal and delayed station arrival", railwayTurnaround)
         ]
         var errors = 0
         for (name, test) in tests {
@@ -752,6 +755,64 @@ enum TimetableTests {
         repair.completion(.success(routesFixture))
         try wait("route cache repaired") { !h.state.syncing && h.state.routeWarning == nil }
         try check(try Data(contentsOf: routeFile) == routesFixture, "restored original bytes")
+    }
+
+
+    private static func railwaySpeed() throws {
+        var normal = RailwaySimulation()
+        var fast = RailwaySimulation()
+        var slow = RailwaySimulation()
+        try check(fast.changeSpeed(by: 1) && !fast.changeSpeed(by: 1), "fast is the upper limit")
+        try check(slow.changeSpeed(by: -1) && !slow.changeSpeed(by: -1), "slow is the lower limit")
+        let startingPoint = normal.position
+        for _ in 0..<30 { normal.advance(by: 1 / 60) }
+        fast.advance(by: 0.5)
+        slow.advance(by: 0.5)
+        try check(abs((fast.position - startingPoint) - (normal.position - startingPoint) * 2) < 1e-9,
+                  "fast train travels twice as far")
+        try check(abs((slow.position - startingPoint) - (normal.position - startingPoint) / 2) < 1e-9,
+                  "slow train travels half as far")
+        let oldPosition = normal.position
+        normal.advance(by: -1)
+        normal.advance(by: .infinity)
+        try check(normal.position == oldPosition, "ignores invalid elapsed time")
+        normal.advance(by: .greatestFiniteMagnitude)
+        try check(normal.position.isFinite, "elapsed time is bounded")
+    }
+
+    private static func railwayStop() throws {
+        var railway = RailwaySimulation()
+        try check(railway.requestStop() && !railway.requestStop(), "only one pending stop")
+        railway.advance(by: 2)
+        try check(railway.position == RailwaySimulation.station, "train stops at the platform")
+        try check(railway.boardingProgress != nil && !railway.stopRequested, "boarding consumes request")
+        try check(!railway.requestStop(), "boarding cannot schedule a duplicate stop")
+        railway.advance(by: 1)
+        try check(railway.position == RailwaySimulation.station, "dwell is stationary")
+        try check((railway.boardingProgress ?? 0) > 0.3, "boarding progress moves while train is stationary")
+        railway.advance(by: 2)
+        try check(railway.phase == .running && railway.position > RailwaySimulation.station, "departs after boarding")
+    }
+
+    private static func railwayTurnaround() throws {
+        var railway = RailwaySimulation()
+        railway.advance(by: 3)
+        try check(railway.position > RailwaySimulation.station && railway.requestStop(),
+                  "request after station applies to the next train")
+        railway.advance(by: 2.3)
+        guard case .inTunnel = railway.phase else { throw TestFailure(description: "train did not reach the tunnel") }
+        try check(railway.position > 1 && railway.heading == .right && railway.stopRequested,
+                  "right tunnel hides the train and preserves the request")
+        railway.advance(by: RailwaySimulation.tunnelDuration)
+        try check(railway.heading == .left && railway.phase == .running, "new train exits toward the left")
+        railway.advance(by: 3.4)
+        try check(railway.position == RailwaySimulation.station && railway.boardingProgress != nil,
+                  "train obeys the queued request on its return")
+        railway.advance(by: 6.4)
+        guard case .inTunnel = railway.phase else { throw TestFailure(description: "train did not reach the left tunnel") }
+        try check(railway.position < 0 && railway.heading == .left, "left tunnel reached")
+        railway.advance(by: RailwaySimulation.tunnelDuration)
+        try check(railway.heading == .right && railway.phase == .running, "returns from the left tunnel")
     }
 
 }

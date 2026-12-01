@@ -1,10 +1,10 @@
 # Bowwow THSR TouchBar
 
-由 **Bowwow** 開發的 macOS 高鐵班表工具。把所選車站的南北向發車倒數放上 MacBook Pro 的 Touch Bar，點一下像素列車即可切換到全線列車視圖。一般 Mac 也能從選單列開啟桌面預覽看板。
+由 **Bowwow** 開發的 macOS 高鐵班表工具。把所選車站的南北向發車倒數放上 MacBook Pro 的 Touch Bar，點一下像素列車即可切換到全線列車視圖。一般 Mac 也能從選單列開啟桌面預覽看板。內建「像素鐵道」，可在桌面或 Touch Bar 離線玩迷你鐵道。
 
 ## 模擬畫面
 
-下列截圖由 App 的 AppKit 看板使用固定測試班表產生，尺寸為 660 × 30 點。
+下列截圖由 App 的 AppKit 看板產生，尺寸為 660 × 30 點。班表畫面使用固定測試資料。
 
 **發車倒數**　預設桃園站，北上、南下各列出最近兩班，顯示車次、表定發車時間與倒數。
 
@@ -18,9 +18,21 @@
 
 ![台灣高鐵全線列車位置推算的 Touch Bar 模擬畫面](docs/images/touchbar-route.png)
 
+## 像素鐵道
+
+從選單列選「像素鐵道」直接開啟。在 Touch Bar 點站名旁的像素列車進入全線圖，再點右側「鐵道」。桌面預覽的右下角也有入口。
+
+![白天的像素鐵道，火車經過山景、田野和小站](docs/images/pixel-railway-day.png)
+
+- 小火車會從兩端隧道交替出發。點小站，下一班車會停靠、開門讓乘客上車，再繼續行駛。
+- 點火車會鳴笛、亮起車燈。左右滑動或拖曳可以調速，也可按「−」「＋」。最右邊的速度按鈕可暫停和繼續。
+- 場景隨台灣時間切換。晚上會出現月亮、星星和點燈的小站。像素鐵道可在離線及尚未同步班表時遊玩。
+
+![夜間的像素鐵道，火車在亮燈的小站開門讓乘客上車](docs/images/pixel-railway-night.png)
+
 ## 下載與安裝
 
-從 GitHub Releases 取得 `Bowwow-THSR-TouchBar-v1.1-universal.zip` 與同名 `.sha256` 檔。本機建置的成品放在 `dist/`。Universal App 含 Intel 與 Apple Silicon 兩個架構，使用 macOS 內建程式庫。
+從 GitHub Releases 取得 `Bowwow-THSR-TouchBar-v1.2-universal.zip` 與同名 `.sha256` 檔。本機建置的成品放在 `dist/`。Universal App 含 Intel 與 Apple Silicon 兩個架構，使用 macOS 內建程式庫。
 
 | 架構 | 最低部署版本 |
 | --- | --- |
@@ -30,7 +42,7 @@
 1. 把 ZIP 與 `.sha256` 放在同一個資料夾，執行下列指令核對檔案。
 
    ```sh
-   shasum -a 256 -c Bowwow-THSR-TouchBar-v1.1-universal.zip.sha256
+   shasum -a 256 -c Bowwow-THSR-TouchBar-v1.2-universal.zip.sha256
    ```
 
 2. 解壓縮，把 `Bowwow THSR TouchBar.app` 放入 `~/Applications/` 或 `/Applications/`，從 Finder 開啟。升級時先結束正在執行的舊版，原有桃園班表可繼續使用。

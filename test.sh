@@ -13,7 +13,7 @@ esac
 
 xcrun --sdk macosx swiftc -target "$arch-apple-macosx$minimum" \
     -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
-    Sources/THSRModels.swift Sources/RouteTimetable.swift Sources/THSRService.swift Sources/TimetableStore.swift Tests/TimetableTests.swift \
+    Sources/RailwaySimulation.swift Sources/THSRModels.swift Sources/RouteTimetable.swift Sources/THSRService.swift Sources/TimetableStore.swift Tests/TimetableTests.swift \
     -o "$scratch/tests"
 
 TZ=America/Los_Angeles "$scratch/tests" "$@"

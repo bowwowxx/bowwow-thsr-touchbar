@@ -6,6 +6,8 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
     private let heading = NSTextField(labelWithString: "高鐵桃園站")
     private let picker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let synchronize = NSButton(title: "同步班表", target: nil, action: nil)
+    private let modeButton = NSButton(title: "像素鐵道", target: nil, action: nil)
+    private var lastBoardState: BoardState?
     var onSelectStation: ((Station) -> Void)?
     private let status = NSTextField(labelWithString: "等待今日班表")
     private let clock = NSTextField(labelWithString: "")
@@ -30,6 +32,10 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         synchronize.target = self
         synchronize.action = #selector(sync)
         synchronize.bezelStyle = .rounded
+        modeButton.target = self
+        modeButton.action = #selector(toggleRailway)
+        modeButton.bezelStyle = .rounded
+        board.onRailwayModeChanged = { [weak self] in self?.updateHeadings() }
         heading.font = NSFont.systemFont(ofSize: 23, weight: .semibold)
         status.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         status.textColor = .secondaryLabelColor
@@ -40,7 +46,7 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         warning.textColor = .secondaryLabelColor
         warning.lineBreakMode = .byTruncatingTail
         guard let content = window.contentView else { return }
-        for view in [heading, picker, synchronize, status, clock, board, warning] {
+        for view in [heading, picker, synchronize, status, clock, board, warning, modeButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -62,10 +68,12 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
             board.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
             board.trailingAnchor.constraint(equalTo: clock.trailingAnchor),
             board.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 12),
-            board.bottomAnchor.constraint(equalTo: warning.topAnchor, constant: -10),
+            board.bottomAnchor.constraint(equalTo: modeButton.topAnchor, constant: -7),
+            modeButton.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -9),
+            modeButton.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             warning.leadingAnchor.constraint(equalTo: board.leadingAnchor),
-            warning.trailingAnchor.constraint(equalTo: board.trailingAnchor),
-            warning.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12)
+            warning.trailingAnchor.constraint(equalTo: modeButton.leadingAnchor, constant: -8),
+            warning.centerYAnchor.constraint(equalTo: modeButton.centerYAnchor)
         ])
     }
 
@@ -77,20 +85,41 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
 
     func update(_ state: BoardState, animate: Bool) {
         animationEnabled = animate
-        heading.stringValue = "高鐵" + state.station.title
-        if let index = Station.indices[state.station.id], picker.indexOfSelectedItem != index {
-            picker.selectItem(at: index)
-        }
-        synchronize.title = state.syncing ? "同步中…" : "同步班表"
-        synchronize.isEnabled = !state.syncing
-        status.stringValue = state.status + (state.lastSuccess.map { "  ・  最後成功同步 \(TaipeiTime.timestamp($0))" } ?? "")
-        clock.stringValue = "\(TaipeiTime.timestamp(state.now)) 台灣時間"
-        let warnings = [state.warning, state.routeWarning].compactMap { $0 }.joined(separator: "｜")
-        warning.stringValue = warnings.isEmpty ? "點選方向查看班次 ・ 點選列車圖示查看全線" : warnings
-        warning.toolTip = warnings.isEmpty ? nil : warnings
+        lastBoardState = state
         board.update(state)
+        updateHeadings()
         updateVisibility()
     }
+
+    private func updateHeadings() {
+        let isRailway = board.isShowingRailway
+        let state = lastBoardState
+        modeButton.title = isRailway ? "回高鐵班表" : "像素鐵道"
+        picker.isHidden = isRailway
+        synchronize.isHidden = isRailway
+        clock.stringValue = "\(TaipeiTime.timestamp(state?.now ?? Date())) 台灣時間"
+        if isRailway {
+            heading.stringValue = "像素鐵道"
+            status.stringValue = "離線遊玩"
+            warning.stringValue = "點小站停靠 ・ 點火車鳴笛 ・ 左右拖曳調速"
+            warning.toolTip = warning.stringValue
+            return
+        }
+
+        heading.stringValue = "高鐵" + (state?.station.title ?? Station.taoyuan.title)
+        if let station = state?.station, let index = Station.indices[station.id], picker.indexOfSelectedItem != index {
+            picker.selectItem(at: index)
+        }
+        synchronize.title = state?.syncing == true ? "同步中…" : "同步班表"
+        synchronize.isEnabled = state?.syncing != true
+        status.stringValue = (state?.status ?? "等待今日班表")
+            + (state?.lastSuccess.map { "  ・  最後成功同步 \(TaipeiTime.timestamp($0))" } ?? "")
+        let warnings = [state?.warning, state?.routeWarning].compactMap { $0 }.joined(separator: "｜")
+        warning.stringValue = warnings.isEmpty ? "點選方向查看班次 ・ 點選列車圖示查看全線" : warnings
+        warning.toolTip = warnings.isEmpty ? nil : warnings
+    }
+
+    @objc private func toggleRailway() { board.toggleRailway() }
 
     @objc private func selectStation() {
         let index = picker.indexOfSelectedItem

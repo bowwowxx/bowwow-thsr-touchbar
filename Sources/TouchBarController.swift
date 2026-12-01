@@ -8,6 +8,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     private let tray = NSCustomTouchBarItem(identifier: NSTouchBarItem.Identifier("com.bowwow.thsr.touchbar.tray"))
     private var visibility: NSKeyValueObservation?
     private var installed = false
+    private var presenting = false
     private var animationEnabled = true
     private var displayIsAvailable = true
     private var presentationID = UUID()
@@ -50,7 +51,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     }
 
     private func refreshVisibility() {
-        board.setAnimation(enabled: animationEnabled, visible: installed && displayIsAvailable && bar.isVisible)
+        board.setAnimation(enabled: animationEnabled, visible: installed && presenting && displayIsAvailable && bar.isVisible)
     }
 
     func show(fallback: Bool = true) {
@@ -58,7 +59,13 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         present(fallback: fallback)
     }
 
+    func showRailway(onFailure: @escaping () -> Void) {
+        board.showRailway()
+        present(fallback: true, onFailure: onFailure)
+    }
+
     func hide() {
+        presenting = false
         presentationID = UUID()
         if installed { PrivateTouchBar.minimize(bar) }
         board.setAnimation(enabled: animationEnabled, visible: false)
@@ -90,11 +97,13 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         }
     }
 
-    private func present(fallback: Bool) {
+    private func present(fallback: Bool, onFailure: (() -> Void)? = nil) {
+        let showFallback = onFailure ?? onUnavailable
         guard installed, PrivateTouchBar.present(bar, tray: tray.identifier) else {
-            if fallback { onUnavailable?() }
+            if fallback { showFallback?() }
             return
         }
+        presenting = true
         displayIsAvailable = PrivateTouchBar.displayIsAvailable != false
         refreshVisibility()
         let id = UUID()
@@ -104,7 +113,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
             guard let self, self.presentationID == id else { return }
             self.displayIsAvailable = PrivateTouchBar.displayIsAvailable != false
             self.refreshVisibility()
-            if !self.displayIsAvailable || !self.bar.isVisible { self.onUnavailable?() }
+            if !self.displayIsAvailable || !self.bar.isVisible { showFallback?() }
         }
     }
 

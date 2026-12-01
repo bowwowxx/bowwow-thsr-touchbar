@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/dist"
 
 app="Bowwow THSR TouchBar.app"
-zip="Bowwow-THSR-TouchBar-v1.1-universal.zip"
+zip="Bowwow-THSR-TouchBar-v1.2-universal.zip"
 binary="$app/Contents/MacOS/BowwowTHSRTouchBar"
 xcrun lipo "$binary" -verify_arch arm64 x86_64
 plutil -lint "$app/Contents/Info.plist"

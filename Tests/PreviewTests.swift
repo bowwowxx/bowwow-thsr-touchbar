@@ -122,6 +122,49 @@ enum PreviewTests {
         narrowStation.performClick(nil)
         narrowStation.performClick(nil)
         _ = try capture(narrowBoard, at: output.appendingPathComponent("line-touchbar-size.png"))
+        let railwayEntry = try button(in: narrowBoard, matching: "開啟像素鐵道")
+        railwayEntry.performClick(nil)
+        narrowWindow.contentView?.layoutSubtreeIfNeeded()
+        guard let railway = narrowBoard.subviews.compactMap({ $0 as? RailwayPlayground }).first else {
+            throw PreviewFailure.assertion("railway scene missing")
+        }
+        try assert(narrowBoard.isShowingRailway && !railway.isHidden && !railway.isNight,
+                   "line view opens the daytime railway")
+        _ = try capture(narrowBoard, at: output.appendingPathComponent("railway-day.png"))
+        try dragRailway(railway, in: narrowWindow)
+        try assert(railway.simulation.speed == .fast, "mouse drag adjusts the speed")
+        railway.changeSpeed(by: -1)
+        let faster = try button(in: narrowBoard, matching: "加速")
+        let slower = try button(in: narrowBoard, matching: "減速")
+        let playback = try button(in: narrowBoard, matching: "暫停")
+        faster.performClick(nil)
+        try assert(railway.simulation.speed == .fast && !faster.isEnabled, "native faster button clamps speed")
+        slower.performClick(nil)
+        try assert(railway.simulation.speed == .normal, "native slower button works")
+        faster.performClick(nil)
+        railway.activate(at: CGPoint(x: railway.bounds.width * railway.simulation.position, y: 0))
+        try assert(railway.headlightIsOn, "tapping the train flashes the headlight")
+        railway.activate(at: CGPoint(x: railway.bounds.width * RailwaySimulation.station, y: 0))
+        try assert(railway.simulation.stopRequested, "horizontal station tap queues a stop")
+        narrowBoard.setAnimation(enabled: false, visible: true)
+        let deadline = Date().addingTimeInterval(5)
+        while (railway.simulation.boardingProgress ?? -1) < 0.22 && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.025))
+        }
+        playback.performClick(nil)
+        try assert(railway.isPaused && !railway.isAnimating && railway.simulation.boardingProgress != nil,
+                   "train boards at the station and pauses on demand")
+        var afterSunset = taoyuanWithRoutes
+        afterSunset.now = now.addingTimeInterval(3 * 60 * 60)
+        narrowBoard.update(afterSunset)
+        try assert(railway.isNight, "night palette follows the board clock")
+        _ = try capture(narrowBoard, at: output.appendingPathComponent("railway-night.png"))
+        playback.performClick(nil)
+        try assert(railway.isAnimating, "play resumes motion")
+        narrowBoard.setAnimation(enabled: true, visible: false)
+        try assert(!railway.isAnimating, "hidden board stops the animation")
+        narrowStation.performClick(nil)
+        try assert(!narrowBoard.isShowingRailway, "railway returns to the station board")
         narrowWindow.orderOut(nil)
 
         var stale = state
@@ -137,6 +180,15 @@ enum PreviewTests {
         _ = try capture(board, at: output.appendingPathComponent("stale-line.png"))
         try assert(station.accessibilityLabel()?.contains("舊路線") == true, "old routes are clearly labeled")
         print("PASS station picker, explicit sync button, wide and Touch Bar-sized route drawing, and stale mode")
+        preview.update(BoardState(now: stale.now, day: stale.day, automaticSync: false), animate: false)
+        guard let modeButton = content.subviews.compactMap({ $0 as? NSButton }).first(where: { $0.title == "像素鐵道" })
+        else { throw PreviewFailure.assertion("desktop railway button missing") }
+        modeButton.performClick(nil)
+        try assert(board.isShowingRailway && modeButton.title == "回高鐵班表" && picker.isHidden,
+                   "desktop railway opens without cached timetables and hides timetable controls")
+        modeButton.performClick(nil)
+        try assert(!board.isShowingRailway && !picker.isHidden, "desktop returns to timetable controls")
+        print("PASS pixel railway day and night, speed, station boarding, horn, pause, visibility and mode controls")
         preview.window.close()
         print("PASS T19 desktop preview, wide layout, narrow layout, details, return, pagination and sync action")
         if ProcessInfo.processInfo.environment["TEST_NO_TOUCH_BAR"] == "1" {
@@ -146,9 +198,26 @@ enum PreviewTests {
             controller.start()
             controller.show()
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
-            controller.stop()
             try assert(fellBack, "unavailable system Touch Bar invokes preview fallback")
+            var railwayFallback = false
+            controller.showRailway { railwayFallback = true }
+            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            controller.stop()
+            try assert(railwayFallback && controller.board.isShowingRailway, "railway has a dedicated desktop fallback")
             print("PASS T19 global Touch Bar request falls back on hardware without Touch Bar")
+        }
+    }
+
+    private static func dragRailway(_ railway: RailwayPlayground, in window: NSWindow) throws {
+        for (index, offset) in [0, 14, 28, 42, 56, 70, 84, 84].enumerated() {
+            let type: NSEvent.EventType = index == 0 ? .leftMouseDown : (index == 7 ? .leftMouseUp : .leftMouseDragged)
+            let point = railway.convert(CGPoint(x: 24 + CGFloat(offset), y: railway.bounds.midY), to: nil)
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: index + 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+            else { throw PreviewFailure.assertion("could not construct mouse event") }
+            window.sendEvent(event)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.015))
         }
     }
 

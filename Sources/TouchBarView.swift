@@ -63,7 +63,7 @@ private final class BoardButton: NSButton {
 }
 
 final class TouchBarView: NSView {
-    private enum Page: Equatable { case home, direction(Direction), status, line }
+    private enum Page: Equatable { case home, direction(Direction), status, line, railway }
     private var page = Page.home
     private var detailOffset = 0
     private var frameNumber = 0
@@ -78,9 +78,14 @@ final class TouchBarView: NSView {
     private let sync = BoardButton()
     private let previous = BoardButton()
     private let next = BoardButton()
+    private let railwayEntry = BoardButton()
+    private let playback = BoardButton()
+    private let railway = RailwayPlayground(frame: .zero)
     private var holdHandled = false
     private var holdReset: DispatchWorkItem?
     var onSync: (() -> Void)?
+    var onRailwayModeChanged: (() -> Void)?
+    var isShowingRailway: Bool { page == .railway }
 
     override var intrinsicContentSize: NSSize { NSSize(width: 660, height: 30) }
 
@@ -90,7 +95,7 @@ final class TouchBarView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentHuggingPriority(.defaultLow, for: .horizontal)
-        for button in [station, north, south, sync, previous, next] {
+        for button in [station, north, south, sync, previous, next, railwayEntry, playback] {
             button.title = ""
             button.isBordered = false
             button.setButtonType(.momentaryChange)
@@ -98,6 +103,11 @@ final class TouchBarView: NSView {
             button.action = #selector(BoardButton.press)
             addSubview(button)
         }
+        railway.isHidden = true
+        addSubview(railway)
+        railway.onControlsChange = { [weak self] in self?.updateRailwayControls() }
+        railwayEntry.isHidden = true
+        playback.isHidden = true
         let hold = NSPressGestureRecognizer(target: self, action: #selector(held(_:)))
         hold.allowedTouchTypes = .direct
         hold.minimumPressDuration = 0.45
@@ -110,11 +120,15 @@ final class TouchBarView: NSView {
         north.onPress = { [weak self] in self?.show(.direction(.north)) }
         south.onPress = { [weak self] in self?.show(.direction(.south)) }
         sync.onPress = { [weak self] in self?.onSync?() }
-        previous.onPress = { [weak self] in self?.movePage(by: -1) }
-        next.onPress = { [weak self] in self?.movePage(by: 1) }
+        previous.onPress = { [weak self] in self?.step(by: -1) }
+        next.onPress = { [weak self] in self?.step(by: 1) }
+        railwayEntry.onPress = { [weak self] in self?.showRailway() }
+        playback.onPress = { [weak self] in self?.railway.togglePause() }
         sync.setAccessibilityLabel("同步班表")
         previous.setAccessibilityLabel("上一頁")
         next.setAccessibilityLabel("下一頁")
+        railwayEntry.setAccessibilityLabel("開啟像素鐵道")
+        railwayEntry.toolTip = "開啟像素鐵道"
         station.paint = { [weak self] in self?.drawStation($0) }
         north.paint = { [weak self] in self?.drawDirection(.north, in: $0) }
         south.paint = { [weak self] in self?.drawDirection(.south, in: $0) }
@@ -123,8 +137,17 @@ final class TouchBarView: NSView {
             text(self.state?.syncing == true ? "…" : "↻", in: $0, size: 18 * self.scale,
                  ink: self.state?.syncing == true ? PixelTrain.orange : .white, weight: .medium, align: .center)
         }
-        previous.paint = { [weak self] in text("‹", in: $0, size: 19 * (self?.scale ?? 1), align: .center) }
-        next.paint = { [weak self] in text("›", in: $0, size: 19 * (self?.scale ?? 1), align: .center) }
+        previous.paint = { [weak self] in self?.drawStep(-1, in: $0) }
+        next.paint = { [weak self] in self?.drawStep(1, in: $0) }
+        railwayEntry.paint = { [weak self] rect in
+            text("鐵道", in: rect, size: 10 * (self?.scale ?? 1), ink: PixelTrain.orange, weight: .semibold, align: .center)
+        }
+        playback.paint = { [weak self] rect in
+            guard let self else { return }
+            self.drawStationLabel(self.railway.isPaused ? "▶" : "Ⅱ", subtitle: self.railway.simulation.speed.label,
+                                  in: rect, warning: false)
+        }
+        railway.updateTime(Date())
     }
 
     required init?(coder: NSCoder) { nil }
@@ -132,6 +155,7 @@ final class TouchBarView: NSView {
     func update(_ state: BoardState) {
         self.state = state
         stateReceivedAt = ProcessInfo.processInfo.systemUptime
+        railway.updateTime(state.now)
         refreshLayout()
         updateAnimation()
     }
@@ -144,10 +168,13 @@ final class TouchBarView: NSView {
 
     func showHome() { show(.home) }
     func showStatus() { show(.status) }
+    func showRailway() { show(.railway) }
+    func toggleRailway() { show(isShowingRailway ? .home : .railway) }
 
     @objc private func held(_ sender: NSPressGestureRecognizer) {
         switch sender.state {
         case .began:
+            guard !isShowingRailway else { return }
             holdReset?.cancel()
             holdHandled = true
             showStatus()
@@ -160,13 +187,17 @@ final class TouchBarView: NSView {
     }
 
     private func show(_ page: Page) {
+        let wasShowingRailway = isShowingRailway
         self.page = page
+        railway.isHidden = !isShowingRailway
         detailOffset = 0
         refreshLayout()
         updateAnimation()
+        if wasShowingRailway != isShowingRailway { onRailwayModeChanged?() }
     }
 
     private func updateAnimation() {
+        railway.setVisible(canAnimate && isShowingRailway)
         let lineHasTraffic = page == .line && (state?.routes?.positions(at: lineTime).isEmpty == false)
         if animationEnabled && canAnimate && (page == .home || lineHasTraffic) {
             guard animation == nil else { return }
@@ -201,11 +232,16 @@ final class TouchBarView: NSView {
         let y = max(1, (bounds.height - 49 * scale) / 2)
         let h = bounds.height - 2 * y
         let total = bounds.width
-        let stationWidth = min(page == .line ? 72 * scale : self.stationWidth, total * 0.27)
+        let stationWidth = min((page == .line || isShowingRailway) ? 72 * scale : self.stationWidth, total * 0.27)
         station.frame = CGRect(x: gap, y: y, width: stationWidth, height: h)
         north.isHidden = page != .home
         south.isHidden = page != .home
         sync.frame = CGRect(x: total - gap - buttonWidth, y: y, width: buttonWidth, height: h)
+        sync.isHidden = isShowingRailway
+        playback.frame = sync.frame
+        playback.isHidden = !isShowingRailway
+        railwayEntry.frame = CGRect(x: sync.frame.minX - gap - 38 * scale, y: y, width: 38 * scale, height: h)
+        railwayEntry.isHidden = page != .line
         let available = max(0, total - stationWidth - buttonWidth - 5 * gap)
         north.frame = CGRect(x: station.frame.maxX + gap, y: y, width: available / 2, height: h)
         south.frame = CGRect(x: north.frame.maxX + gap, y: y, width: available / 2, height: h)
@@ -213,7 +249,13 @@ final class TouchBarView: NSView {
         next.frame = CGRect(x: sync.frame.minX - gap - pagerWidth, y: y, width: pagerWidth, height: h)
         previous.frame = CGRect(x: next.frame.minX - gap - pagerWidth, y: y, width: pagerWidth, height: h)
 
-        if case .direction(let direction) = page {
+        if isShowingRailway {
+            previous.isHidden = false
+            next.isHidden = false
+            updateRailwayControls()
+            let left = station.frame.maxX + gap
+            railway.frame = CGRect(x: left, y: y, width: max(0, previous.frame.minX - gap - left), height: h)
+        } else if case .direction(let direction) = page {
             let count = upcoming(direction, limit: 5).count
             let capacity = detailCapacity(for: count)
             detailOffset = min(detailOffset, max(0, ((count - 1) / capacity) * capacity))
@@ -230,7 +272,11 @@ final class TouchBarView: NSView {
     private func refreshLayout() {
         needsLayout = true
         needsDisplay = true
-        for button in [station, north, south, sync, next, previous] { button.needsDisplay = true }
+        for button in [station, north, south, sync, next, previous, railwayEntry, playback] { button.needsDisplay = true }
+        if !isShowingRailway {
+            previous.setAccessibilityLabel("上一頁")
+            next.setAccessibilityLabel("下一頁")
+        }
         let label: String
         switch page {
         case .home:
@@ -266,7 +312,30 @@ final class TouchBarView: NSView {
         return Countdown(seconds: departure.date.timeIntervalSince(state.now))
     }
 
+    private func updateRailwayControls() {
+        guard isShowingRailway else { return }
+        let speed = railway.simulation.speed
+        previous.isEnabled = speed != .slow
+        next.isEnabled = speed != .fast
+        previous.setAccessibilityLabel("減速")
+        next.setAccessibilityLabel("加速")
+        playback.setAccessibilityLabel((railway.isPaused ? "播放" : "暫停") + "，速度 " + speed.label)
+        for button in [previous, next, playback] { button.needsDisplay = true }
+    }
+
+    private func drawStep(_ step: Int, in rect: CGRect) {
+        let symbol: String
+        if isShowingRailway { symbol = step < 0 ? "−" : "+" }
+        else { symbol = step < 0 ? "‹" : "›" }
+        let button = step < 0 ? previous : next
+        text(symbol, in: rect, size: 18 * scale, ink: button.isEnabled ? .white : secondaryInk, align: .center)
+    }
+
     private func drawStation(_ rect: CGRect) {
+        if isShowingRailway {
+            drawStationLabel("‹ 班表", subtitle: "像素鐵道", in: rect, warning: false)
+            return
+        }
         if page == .line {
             drawStationLabel("‹ 倒數", subtitle: lineStatus, in: rect, warning: state?.usesOldRoutes == true)
             return
@@ -341,7 +410,11 @@ final class TouchBarView: NSView {
         return max(1, Int((available - 44 * scale - 2 * gap) / (60 * scale)))
     }
 
-    private func movePage(by direction: Int) {
+    private func step(by direction: Int) {
+        if isShowingRailway {
+            railway.changeSpeed(by: direction)
+            return
+        }
         guard case .direction(let route) = page else { return }
         detailOffset = max(0, detailOffset + direction * detailCapacity(for: upcoming(route, limit: 5).count))
         refreshLayout()
@@ -350,10 +423,11 @@ final class TouchBarView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let left = station.frame.maxX + gap
-        let tail = (previous.isHidden ? sync.frame : previous.frame).minX - gap
+        let endButton = page == .line ? railwayEntry : (previous.isHidden ? sync : previous)
+        let tail = endButton.frame.minX - gap
         let area = CGRect(x: left, y: station.frame.minY, width: max(0, tail - left), height: station.frame.height)
         switch page {
-        case .home: break
+        case .home, .railway: break
         case .direction(let direction): drawDetails(direction, in: area)
         case .status: drawStatus(in: area)
         case .line: drawLine(in: area)

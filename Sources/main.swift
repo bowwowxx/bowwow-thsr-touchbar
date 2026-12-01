@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("顯示 Touch Bar", action: #selector(showTouchBar), to: menu)
         add("收起 Touch Bar", action: #selector(hideTouchBar), to: menu)
         add("預覽看板", action: #selector(showPreview), to: menu)
+        add("像素鐵道", action: #selector(showRailway), to: menu)
         let stationMenu = NSMenu()
         for station in Station.all {
             let item = NSMenuItem()
@@ -132,6 +133,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func hideTouchBar() { touch.hide() }
     @objc private func synchronize() { store.synchronize() }
 
+    @objc private func showRailway() {
+        touch.showRailway { [weak self] in
+            guard let self else { return }
+            self.showPreview()
+            self.preview.board.showRailway()
+        }
+    }
+
     @objc private func showPreview() {
         previewLoaded = true
         if let lastState { preview.update(lastState, animate: animate) }
@@ -191,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func about() {
-        let description = "高鐵各站表定發車時間、倒數與全線列車位置推算。"
+        let description = "高鐵各站表定發車時間、倒數、全線列車位置推算與像素鐵道。"
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: description)])
     }
